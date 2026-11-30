@@ -78,7 +78,7 @@ class ResourcesSettings:
 
 @dataclass
 class RetrySettings:
-    interval_seconds: int = 30
+    interval_seconds: int = 45
     transient_backoff_schedule_seconds: list[int] = field(default_factory=lambda: [60, 90, 120])
     respect_retry_after: bool = True
     exponential_backoff: bool = True

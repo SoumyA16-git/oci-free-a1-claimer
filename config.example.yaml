@@ -39,8 +39,8 @@ resources:
   custom_configurations: []
 
 retry:
-  interval_seconds: 45
-  transient_backoff_schedule_seconds: [60, 90, 120]
+  interval_seconds: 75
+  transient_backoff_schedule_seconds: [90, 120, 180]
   respect_retry_after: true
   exponential_backoff: true
   max_backoff_seconds: 900

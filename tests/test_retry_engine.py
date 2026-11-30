@@ -317,8 +317,8 @@ def test_multi_ad_and_multi_fault_domain_rotation(base_config, empty_inventory, 
 
 
 def test_progressive_backoff_only_on_timeout_or_throttle(base_config, empty_inventory, mock_clients, tmp_path: Path):
-    base_config.retry.interval_seconds = 45
-    base_config.retry.transient_backoff_schedule_seconds = [60, 90, 120]
+    base_config.retry.interval_seconds = 75
+    base_config.retry.transient_backoff_schedule_seconds = [90, 120, 180]
     base_config.resources.custom_configurations = [{"ocpus": 2, "memory_in_gbs": 12}]
     empty_inventory.availability_domains = ["AD-1"]
     empty_inventory.fault_domains_by_ad = {"AD-1": ["FAULT-DOMAIN-1"]}
@@ -364,6 +364,6 @@ def test_progressive_backoff_only_on_timeout_or_throttle(base_config, empty_inve
     final_state = engine.run(dry_run=False, once=False)
 
     assert final_state.script_status == "succeeded"
-    # Capacity miss (45, 45), then 429/timeout backoff (60, 90, 120), then capacity miss resets back to 45
-    assert sleep_calls == [45, 45, 60, 90, 120, 45]
+    # Capacity miss (75, 75), then 429/timeout backoff (90, 120, 180), then capacity miss resets back to 75
+    assert sleep_calls == [75, 75, 90, 120, 180, 75]
 

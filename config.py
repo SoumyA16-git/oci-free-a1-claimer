@@ -54,7 +54,7 @@ class OciSettings:
 class InstanceSettings:
     shape: str = ALLOWED_SHAPE
     operating_system: str = "Ubuntu"
-    display_name: str = "OCI-Free-A1-Claimer"
+    display_name: str = "ubuntu-arm-vps"
     image_ocid: str = ""
     subnet_ocid: str = ""
     ssh_public_key_file: str = ""

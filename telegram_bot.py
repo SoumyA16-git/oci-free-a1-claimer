@@ -124,7 +124,7 @@ class TelegramNotifier:
         operating_system: str = "Ubuntu",
         image_label: str = "",
         boot_volume_gb: int = 50,
-        display_name: str = "OCI-Free-A1-Claimer",
+        display_name: str = "ubuntu-arm-vps",
     ) -> bool:
         if not self.is_ready or not self.settings.notify_on_start:
             return False
@@ -169,7 +169,7 @@ class TelegramNotifier:
         operating_system: str = "Ubuntu",
         image_label: str = "",
         boot_volume_gb: int = 50,
-        display_name: str = "OCI-Free-A1-Claimer",
+        display_name: str = "ubuntu-arm-vps",
         next_ad: str = "",
         next_fd: str | None = None,
     ) -> bool:

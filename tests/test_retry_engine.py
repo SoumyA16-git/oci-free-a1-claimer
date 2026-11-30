@@ -128,7 +128,7 @@ def test_crash_recovery_from_pending_launch_finds_instance(
             total_attempt_count=3,
             pending_launch={
                 "retry_token": "tok-crash",
-                "display_name": "OCI-Free-A1-Claimer",
+                "display_name": "ubuntu-arm-vps",
                 "availability_domain": "TEST:AP-MUMBAI-1-AD-1",
                 "ocpus": 2,
                 "memory_in_gbs": 12,
@@ -138,14 +138,14 @@ def test_crash_recovery_from_pending_launch_finds_instance(
     empty_inventory.a1_instances = [
         A1InstanceSummary(
             id="ocid1.instance.oc1..crashedmidcall",
-            display_name="OCI-Free-A1-Claimer",
+            display_name="ubuntu-arm-vps",
             compartment_id="ocid1.compartment.oc1..testcomp",
             availability_domain="TEST:AP-MUMBAI-1-AD-1",
             shape=ALLOWED_SHAPE,
             ocpus=2.0,
             memory_in_gbs=12.0,
             lifecycle_state="RUNNING",
-            freeform_tags={"managed_by": "oci-free-claimer"},
+            freeform_tags={"managed_by": "oci-automation"},
         )
     ]
     mock_clients.compute.get_instance.return_value = make_oci_response(

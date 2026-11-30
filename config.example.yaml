@@ -15,7 +15,7 @@ instance:
   shape: "VM.Standard.A1.Flex"
   # Only Ubuntu ARM64 images are permitted
   operating_system: "Ubuntu"
-  display_name: "OCI-Free-A1-Claimer"
+  display_name: "ubuntu-arm-vps"
   # Run `python main.py --discover` to find an Ubuntu ARM64 image OCID
   image_ocid: ""
   # Run `python main.py --discover` to find an existing subnet OCID

@@ -57,7 +57,7 @@ def base_config(tmp_path: Path, ssh_pub_file: Path, oci_config_file: Path) -> Ap
         ),
         instance=InstanceSettings(
             shape="VM.Standard.A1.Flex",
-            display_name="OCI-Free-A1-Claimer",
+            display_name="ubuntu-arm-vps",
             image_ocid="ocid1.image.oc1.ap-mumbai-1.testarmimage",
             subnet_ocid="ocid1.subnet.oc1.ap-mumbai-1.testsubnet",
             ssh_public_key_file=str(ssh_pub_file),

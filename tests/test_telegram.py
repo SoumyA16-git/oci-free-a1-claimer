@@ -71,7 +71,7 @@ def test_telegram_success_notification_format():
         region="ap-mumbai-1",
         availability_domain="TEST:AP-MUMBAI-1-AD-1",
         fault_domain="FAULT-DOMAIN-1",
-        display_name="OCI-Free-A1-Claimer",
+        display_name="ubuntu-arm-vps",
         instance_ocid="ocid1.instance.oc1..xyz",
         lifecycle_state="RUNNING",
         private_ip="10.0.0.10",

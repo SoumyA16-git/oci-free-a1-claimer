@@ -95,7 +95,7 @@ def test_successful_launch_uses_a1_flex_and_retry_token(base_config, empty_inven
     assert payload.shape_config.ocpus == 2.0
     assert payload.shape_config.memory_in_gbs == 12.0
     assert payload.source_details.boot_volume_size_in_gbs == 50
-    assert payload.freeform_tags["managed_by"] == "oci-free-claimer"
+    assert payload.freeform_tags["managed_by"] == "oci-automation"
     assert call_args.kwargs["opc_retry_token"] == "fixed-token-123"
 
 
@@ -110,14 +110,14 @@ def test_ambiguous_timeout_recovers_existing_instance(base_config, empty_invento
         a1_instances=[
             A1InstanceSummary(
                 id="ocid1.instance.oc1..recovered",
-                display_name="OCI-Free-A1-Claimer",
+                display_name="ubuntu-arm-vps",
                 compartment_id="ocid1.compartment.oc1..testcomp",
                 availability_domain="TEST:AP-MUMBAI-1-AD-1",
                 shape=ALLOWED_SHAPE,
                 ocpus=2.0,
                 memory_in_gbs=12.0,
                 lifecycle_state="PROVISIONING",
-                freeform_tags={"managed_by": "oci-free-claimer"},
+                freeform_tags={"managed_by": "oci-automation"},
             )
         ],
     )

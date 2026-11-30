@@ -19,8 +19,8 @@ from resource_discovery import A1InstanceSummary, TenancyInventory, discover_inv
 logger = get_logger("provisioner")
 
 MANAGED_TAGS = {
-    "managed_by": "oci-free-claimer",
-    "project": "automatic-a1-claimer",
+    "managed_by": "oci-automation",
+    "project": "ubuntu-arm-vps",
 }
 
 

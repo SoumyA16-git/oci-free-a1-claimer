@@ -5,12 +5,7 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Secrets & local configs
-.env
-config.yaml
-*.pem
-*.key
-.oci/
+
 
 # Runtime state & logs
 state/

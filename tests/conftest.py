@@ -72,6 +72,7 @@ def base_config(tmp_path: Path, ssh_pub_file: Path, oci_config_file: Path) -> Ap
         ),
         retry=RetrySettings(
             interval_seconds=120,
+            delay_schedule_seconds=[],
             respect_retry_after=True,
             exponential_backoff=True,
             max_backoff_seconds=900,

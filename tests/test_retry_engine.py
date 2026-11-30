@@ -315,3 +315,48 @@ def test_multi_ad_and_multi_fault_domain_rotation(base_config, empty_inventory, 
     assert final_state.script_status == "succeeded"
     assert final_state.last_successful_configuration["fault_domain"] == "FAULT-DOMAIN-1"
 
+
+def test_progressive_delay_schedule_30_60_90_120(base_config, empty_inventory, mock_clients, tmp_path: Path):
+    base_config.retry.interval_seconds = 30
+    base_config.retry.delay_schedule_seconds = [30, 60, 90, 120]
+    base_config.resources.custom_configurations = [{"ocpus": 2, "memory_in_gbs": 12}]
+    empty_inventory.availability_domains = ["AD-1"]
+    empty_inventory.fault_domains_by_ad = {"AD-1": ["FAULT-DOMAIN-1"]}
+
+    state_mgr = StateManager(tmp_path / "state.json")
+    notifier = _make_notifier(base_config)
+    sleep_calls: list[float] = []
+    attempts = 0
+
+    def fake_launch(details, opc_retry_token=None):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 5:
+            raise oci.exceptions.ServiceError(
+                status=500,
+                code="InternalError",
+                headers={},
+                message="Out of host capacity.",
+            )
+        return make_oci_response(SimpleNamespace(id="ocid1.instance.oc1..sched", lifecycle_state="RUNNING"))
+
+    mock_clients.compute.launch_instance.side_effect = fake_launch
+    mock_clients.compute.get_instance.return_value = make_oci_response(
+        SimpleNamespace(id="ocid1.instance.oc1..sched", lifecycle_state="RUNNING")
+    )
+    mock_clients.compute.list_vnic_attachments.return_value = make_oci_response([])
+
+    engine = RetryEngine(
+        config=base_config,
+        clients=mock_clients,
+        state_manager=state_mgr,
+        notifier=notifier,
+        inventory_fn=lambda c, cfg: empty_inventory,
+        sleep_fn=lambda sec: sleep_calls.append(sec),
+    )
+    final_state = engine.run(dry_run=False, once=False)
+
+    assert final_state.script_status == "succeeded"
+    # Fail 1 -> 30s, Fail 2 -> 60s, Fail 3 -> 90s, Fail 4 -> 120s, Fail 5 -> 120s
+    assert sleep_calls == [30, 60, 90, 120, 120]
+

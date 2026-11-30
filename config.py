@@ -78,7 +78,8 @@ class ResourcesSettings:
 
 @dataclass
 class RetrySettings:
-    interval_seconds: int = 120
+    interval_seconds: int = 30
+    delay_schedule_seconds: list[int] = field(default_factory=lambda: [30, 60, 90, 120])
     respect_retry_after: bool = True
     exponential_backoff: bool = True
     max_backoff_seconds: int = 900
@@ -356,7 +357,18 @@ def validate_config(config: AppConfig, require_launch_fields: bool = True) -> Va
     # Retry settings
     if config.retry.interval_seconds < 1:
         result.errors.append("retry.interval_seconds must be at least 1 second.")
-    elif config.retry.interval_seconds < 60:
+    if config.retry.delay_schedule_seconds:
+        try:
+            delays = [int(d) for d in config.retry.delay_schedule_seconds]
+            if any(d < 1 for d in delays):
+                result.errors.append("All values in retry.delay_schedule_seconds must be >= 1 second.")
+            elif min(delays) < 15:
+                result.warnings.append(
+                    f"retry.delay_schedule_seconds starts very low ({min(delays)}s) and may trigger OCI HTTP 429 throttling."
+                )
+        except (TypeError, ValueError):
+            result.errors.append("retry.delay_schedule_seconds must be a list of integers (seconds).")
+    elif config.retry.interval_seconds < 15:
         result.warnings.append(
             f"retry.interval_seconds ({config.retry.interval_seconds}s) is aggressive and may trigger OCI HTTP 429 throttling."
         )

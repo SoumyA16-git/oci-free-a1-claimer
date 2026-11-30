@@ -166,9 +166,13 @@ def find_matching_managed_instance(
     inventory: TenancyInventory,
     display_name: str,
     availability_domain: str | None = None,
+    exclude_ids: set[str] | None = None,
 ) -> A1InstanceSummary | None:
-    """Finds an existing non-terminated A1 instance created by this tool."""
+    """Finds a newly created non-terminated A1 instance managed by this tool."""
+    excluded = exclude_ids or set()
     for inst in inventory.a1_instances:
+        if inst.id in excluded:
+            continue
         tag_match = inst.freeform_tags.get("managed_by") == MANAGED_TAGS["managed_by"]
         name_match = inst.display_name == display_name
         ad_match = availability_domain is None or inst.availability_domain == availability_domain
@@ -298,11 +302,13 @@ class InstanceProvisioner:
                     err_info["message"],
                 )
                 try:
+                    known_ids = {inst.id for inst in inventory.a1_instances}
                     refreshed = discover_inventory(self.clients, self.config)
                     found = find_matching_managed_instance(
                         refreshed,
                         display_name=self.config.instance.display_name.strip(),
                         availability_domain=availability_domain,
+                        exclude_ids=known_ids,
                     )
                     if found is not None:
                         logger.info(

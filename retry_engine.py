@@ -156,10 +156,12 @@ class RetryEngine:
         if state.pending_launch and not dry_run:
             pending_ad = state.pending_launch.get("availability_domain")
             pending_name = state.pending_launch.get("display_name") or self.config.instance.display_name
+            exclude_ids = set(state.pending_launch.get("known_instance_ids") or [])
             matched = find_matching_managed_instance(
                 inventory,
                 display_name=pending_name,
                 availability_domain=pending_ad,
+                exclude_ids=exclude_ids,
             )
             if matched is not None:
                 logger.info(
@@ -412,6 +414,7 @@ class RetryEngine:
                     "fault_domain": fault_domain,
                     "ocpus": cfg_opt.ocpus,
                     "memory_in_gbs": cfg_opt.memory_in_gbs,
+                    "known_instance_ids": [inst.id for inst in inventory.a1_instances],
                     "started_at": datetime.now(timezone.utc).isoformat(),
                 }
                 self.state_manager.save(state)

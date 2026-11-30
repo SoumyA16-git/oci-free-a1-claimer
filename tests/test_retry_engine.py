@@ -367,3 +367,65 @@ def test_progressive_backoff_only_on_timeout_or_throttle(base_config, empty_inve
     # Capacity miss (75, 75), then 429/timeout backoff (90, 120, 180), then capacity miss resets back to 75
     assert sleep_calls == [75, 75, 90, 120, 180, 75]
 
+
+def test_allow_multiple_a1_instances_uses_only_remaining_quota_and_ignores_existing_in_recovery(
+    base_config, empty_inventory, mock_clients, tmp_path: Path
+):
+    base_config.resources.allow_multiple_a1_instances = True
+    empty_inventory.a1_instances = [
+        A1InstanceSummary(
+            id="ocid1.instance.oc1..firstvm",
+            display_name="ubuntu-arm-vps",
+            compartment_id="ocid1.compartment.oc1..testcomp",
+            availability_domain="TEST:AP-MUMBAI-1-AD-1",
+            shape=ALLOWED_SHAPE,
+            ocpus=1.0,
+            memory_in_gbs=6.0,
+            lifecycle_state="RUNNING",
+            freeform_tags={"managed_by": "oci-automation"},
+        )
+    ]
+    empty_inventory.total_allocated_ocpus = 1.0
+    empty_inventory.total_allocated_memory_gb = 6.0
+    empty_inventory.total_block_storage_gb = 50.0
+
+    state_mgr = StateManager(tmp_path / "state.json")
+    # Simulate crash recovery where firstvm was already known before pending second launch
+    state_mgr.save(
+        ClaimerState(
+            script_status="running",
+            pending_launch={
+                "retry_token": "tok-second",
+                "display_name": "ubuntu-arm-vps",
+                "availability_domain": "TEST:AP-MUMBAI-1-AD-1",
+                "known_instance_ids": ["ocid1.instance.oc1..firstvm"],
+            },
+        )
+    )
+
+    mock_clients.compute.launch_instance.return_value = make_oci_response(
+        SimpleNamespace(id="ocid1.instance.oc1..secondvm", lifecycle_state="RUNNING")
+    )
+    mock_clients.compute.get_instance.return_value = make_oci_response(
+        SimpleNamespace(id="ocid1.instance.oc1..secondvm", lifecycle_state="RUNNING")
+    )
+    mock_clients.compute.list_vnic_attachments.return_value = make_oci_response([])
+
+    notifier = _make_notifier(base_config)
+    engine = RetryEngine(
+        config=base_config,
+        clients=mock_clients,
+        state_manager=state_mgr,
+        notifier=notifier,
+        inventory_fn=lambda c, cfg: empty_inventory,
+        sleep_fn=lambda s: None,
+    )
+    final_state = engine.run(dry_run=False, once=False)
+
+    # First attempt must launch using remaining 1 OCPU / 6 GB (not 2 OCPU / 12 GB) and NOT confuse firstvm!
+    launched_details = mock_clients.compute.launch_instance.call_args.args[0]
+    assert launched_details.shape_config.ocpus == 1.0
+    assert launched_details.shape_config.memory_in_gbs == 6.0
+    assert final_state.created_instance_ocid == "ocid1.instance.oc1..secondvm"
+    assert final_state.should_stop is True
+

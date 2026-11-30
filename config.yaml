@@ -32,8 +32,8 @@ resources:
   max_ocpus: 2
   max_memory_gb: 12
   max_block_storage_gb: 200
-  # By default, stop if any non-terminated A1 instance already exists in the tenancy
-  allow_multiple_a1_instances: false
+  # Allow claiming a second A1 instance if remaining free OCPU/RAM/storage quota permits
+  allow_multiple_a1_instances: true
   # Optional explicit priority list overriding dynamic generation.
   # Leave empty ([]) to dynamically generate OCPU-first, memory-second combinations.
   custom_configurations: []

@@ -61,25 +61,32 @@ class RetryEngine:
         self,
         result: LaunchAttemptResult,
         consecutive_transient_errors: int,
-        consecutive_failures: int = 1,
     ) -> int:
-        schedule = [int(d) for d in (self.config.retry.delay_schedule_seconds or []) if int(d) >= 1]
-        if schedule:
-            idx = min(max(0, consecutive_failures - 1), len(schedule) - 1)
-            base = schedule[idx]
-        else:
-            base = max(1, int(self.config.retry.interval_seconds))
-
+        base = max(1, int(self.config.retry.interval_seconds))
         delay = base
 
-        if result.category == ErrorCategory.THROTTLED:
-            if self.config.retry.respect_retry_after and result.retry_after_seconds:
-                delay = max(base, result.retry_after_seconds)
+        if result.category in {
+            ErrorCategory.THROTTLED,
+            ErrorCategory.TRANSIENT_ERROR,
+            ErrorCategory.NETWORK_AMBIGUOUS,
+        }:
+            schedule = [
+                int(d)
+                for d in (self.config.retry.transient_backoff_schedule_seconds or [])
+                if int(d) >= 1
+            ]
+            if schedule and consecutive_transient_errors >= 1:
+                idx = min(consecutive_transient_errors - 1, len(schedule) - 1)
+                delay = max(base, schedule[idx])
             elif self.config.retry.exponential_backoff:
-                delay = max(base, base * (2 ** min(consecutive_transient_errors, 4)))
-        elif result.category in {ErrorCategory.TRANSIENT_ERROR, ErrorCategory.NETWORK_AMBIGUOUS}:
-            if self.config.retry.exponential_backoff and not schedule:
-                delay = base * (2 ** min(max(0, consecutive_transient_errors - 1), 3))
+                delay = base * (2 ** min(max(0, consecutive_transient_errors - 1), 4))
+
+            if (
+                result.category == ErrorCategory.THROTTLED
+                and self.config.retry.respect_retry_after
+                and result.retry_after_seconds
+            ):
+                delay = max(delay, result.retry_after_seconds)
 
         cap = max(base, int(self.config.retry.max_backoff_seconds))
         return min(delay, cap)
@@ -367,7 +374,6 @@ class RetryEngine:
         )
 
         consecutive_transient = 0
-        consecutive_failures = 0
         while not self.is_stop_requested():
             num_cfgs = len(eligible_configs)
             num_ads = len(inventory.availability_domains)
@@ -445,7 +451,6 @@ class RetryEngine:
 
             state.last_error = result.error_message
             logger.info("Launch request failed: %s", result.error_message)
-            consecutive_failures += 1
 
             if result.category in {ErrorCategory.THROTTLED, ErrorCategory.TRANSIENT_ERROR, ErrorCategory.NETWORK_AMBIGUOUS}:
                 consecutive_transient += 1
@@ -517,7 +522,6 @@ class RetryEngine:
             next_delay = self._compute_next_delay(
                 result,
                 consecutive_transient_errors=consecutive_transient,
-                consecutive_failures=consecutive_failures,
             )
             self.state_manager.save(state)
 

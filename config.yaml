@@ -40,7 +40,7 @@ resources:
 
 retry:
   interval_seconds: 30
-  delay_schedule_seconds: [30, 60, 90, 120]
+  transient_backoff_schedule_seconds: [60, 90, 120]
   respect_retry_after: true
   exponential_backoff: true
   max_backoff_seconds: 900

@@ -109,8 +109,6 @@ def _print_validation(config: AppConfig, require_launch_fields: bool) -> bool:
     print(f"Max OCPU / RAM    : {config.resources.max_ocpus} OCPU / {config.resources.max_memory_gb} GB")
     print(f"Boot volume       : {config.instance.boot_volume_size_gb} GB")
     print(f"Retry interval    : {config.retry.interval_seconds} seconds")
-    if config.retry.transient_backoff_schedule_seconds:
-        print(f"Timeout/429 backoff: {config.retry.transient_backoff_schedule_seconds} seconds")
     print(f"Priority count    : {len(priorities)} configuration(s)")
     if priorities:
         print(f"Highest priority  : {priorities[0].label()}")

@@ -316,9 +316,9 @@ def test_multi_ad_and_multi_fault_domain_rotation(base_config, empty_inventory, 
     assert final_state.last_successful_configuration["fault_domain"] == "FAULT-DOMAIN-1"
 
 
-def test_progressive_backoff_only_on_timeout_or_throttle(base_config, empty_inventory, mock_clients, tmp_path: Path):
+def test_fixed_interval_from_config_used_across_attempts(base_config, empty_inventory, mock_clients, tmp_path: Path):
     base_config.retry.interval_seconds = 75
-    base_config.retry.transient_backoff_schedule_seconds = [90, 120, 180]
+    base_config.retry.exponential_backoff = False
     base_config.resources.custom_configurations = [{"ocpus": 2, "memory_in_gbs": 12}]
     empty_inventory.availability_domains = ["AD-1"]
     empty_inventory.fault_domains_by_ad = {"AD-1": ["FAULT-DOMAIN-1"]}
@@ -331,19 +331,12 @@ def test_progressive_backoff_only_on_timeout_or_throttle(base_config, empty_inve
     def fake_launch(details, opc_retry_token=None):
         nonlocal attempts
         attempts += 1
-        if attempts in (1, 2, 6):
+        if attempts <= 3:
             raise oci.exceptions.ServiceError(
                 status=500,
                 code="InternalError",
                 headers={},
                 message="Out of host capacity.",
-            )
-        if attempts in (3, 4, 5):
-            raise oci.exceptions.ServiceError(
-                status=429,
-                code="TooManyRequests",
-                headers={},
-                message="Too many requests",
             )
         return make_oci_response(SimpleNamespace(id="ocid1.instance.oc1..sched", lifecycle_state="RUNNING"))
 
@@ -364,8 +357,7 @@ def test_progressive_backoff_only_on_timeout_or_throttle(base_config, empty_inve
     final_state = engine.run(dry_run=False, once=False)
 
     assert final_state.script_status == "succeeded"
-    # Capacity miss (75, 75), then 429/timeout backoff (90, 120, 180), then capacity miss resets back to 75
-    assert sleep_calls == [75, 75, 90, 120, 180, 75]
+    assert sleep_calls == [75, 75, 75]
 
 
 def test_allow_multiple_a1_instances_uses_only_remaining_quota_and_ignores_existing_in_recovery(

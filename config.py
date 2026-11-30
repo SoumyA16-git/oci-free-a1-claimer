@@ -79,9 +79,8 @@ class ResourcesSettings:
 @dataclass
 class RetrySettings:
     interval_seconds: int = 75
-    transient_backoff_schedule_seconds: list[int] = field(default_factory=lambda: [90, 120, 180])
     respect_retry_after: bool = True
-    exponential_backoff: bool = True
+    exponential_backoff: bool = False
     max_backoff_seconds: int = 900
     lifecycle_poll_interval_seconds: int = 30
     rotate_fault_domains: bool = True
@@ -361,13 +360,6 @@ def validate_config(config: AppConfig, require_launch_fields: bool = True) -> Va
         result.warnings.append(
             f"retry.interval_seconds ({config.retry.interval_seconds}s) is aggressive and may trigger OCI HTTP 429 throttling."
         )
-    if config.retry.transient_backoff_schedule_seconds:
-        try:
-            delays = [int(d) for d in config.retry.transient_backoff_schedule_seconds]
-            if any(d < 1 for d in delays):
-                result.errors.append("All values in retry.transient_backoff_schedule_seconds must be >= 1 second.")
-        except (TypeError, ValueError):
-            result.errors.append("retry.transient_backoff_schedule_seconds must be a list of integers (seconds).")
     if config.retry.lifecycle_poll_interval_seconds < 5:
         result.errors.append("retry.lifecycle_poll_interval_seconds must be at least 5 seconds.")
 

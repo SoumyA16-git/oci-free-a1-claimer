@@ -40,9 +40,8 @@ resources:
 
 retry:
   interval_seconds: 75
-  transient_backoff_schedule_seconds: [90, 120, 180]
   respect_retry_after: true
-  exponential_backoff: true
+  exponential_backoff: false
   max_backoff_seconds: 900
   lifecycle_poll_interval_seconds: 30
   rotate_fault_domains: true

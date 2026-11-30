@@ -128,15 +128,17 @@ def build_launch_instance_details(
     shape_option: ShapeConfigOption,
     ssh_public_key: str,
     fault_domain: str | None = None,
+    display_name_override: str | None = None,
 ) -> oci.core.models.LaunchInstanceDetails:
     """Constructs the official OCI LaunchInstanceDetails payload strictly for A1.Flex."""
     if config.instance.shape != ALLOWED_SHAPE:
         raise ValueError(f"Refusing to build launch payload for forbidden shape '{config.instance.shape}'.")
 
+    effective_name = (display_name_override or config.instance.display_name).strip()
     kwargs: dict[str, Any] = {
         "compartment_id": compartment_id,
         "availability_domain": availability_domain,
-        "display_name": config.instance.display_name.strip(),
+        "display_name": effective_name,
         "shape": ALLOWED_SHAPE,
         "shape_config": oci.core.models.LaunchInstanceShapeConfigDetails(
             ocpus=float(shape_option.ocpus),
@@ -194,6 +196,7 @@ class InstanceProvisioner:
         availability_domain: str,
         shape_option: ShapeConfigOption,
         fault_domain: str | None = None,
+        display_name_override: str | None = None,
         retry_token: str | None = None,
         dry_run: bool = False,
         before_api_call: Callable[[str], None] | None = None,
@@ -239,6 +242,7 @@ class InstanceProvisioner:
             shape_option=shape_option,
             ssh_public_key=ssh_key,
             fault_domain=fault_domain,
+            display_name_override=display_name_override,
         )
 
         # Final hard shape assertion directly on the payload object before dispatch
@@ -306,7 +310,7 @@ class InstanceProvisioner:
                     refreshed = discover_inventory(self.clients, self.config)
                     found = find_matching_managed_instance(
                         refreshed,
-                        display_name=self.config.instance.display_name.strip(),
+                        display_name=(display_name_override or self.config.instance.display_name).strip(),
                         availability_domain=availability_domain,
                         exclude_ids=known_ids,
                     )

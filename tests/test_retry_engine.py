@@ -421,3 +421,51 @@ def test_allow_multiple_a1_instances_uses_only_remaining_quota_and_ignores_exist
     assert final_state.created_instance_ocid == "ocid1.instance.oc1..secondvm"
     assert final_state.should_stop is True
 
+
+def test_display_name_appends_attempt_number_each_attempt(
+    base_config, empty_inventory, mock_clients, tmp_path: Path
+):
+    base_config.instance.display_name = "ubuntu-arm-vps"
+    base_config.instance.append_attempt_to_display_name = True
+    base_config.resources.custom_configurations = [{"ocpus": 2, "memory_in_gbs": 12}]
+    empty_inventory.availability_domains = ["AD-1"]
+    empty_inventory.fault_domains_by_ad = {"AD-1": ["FAULT-DOMAIN-1"]}
+
+    state_mgr = StateManager(tmp_path / "state.json")
+    notifier = _make_notifier(base_config)
+    seen_names: list[str] = []
+
+    def fake_launch(details, opc_retry_token=None):
+        seen_names.append(details.display_name)
+        if len(seen_names) <= 2:
+            raise oci.exceptions.ServiceError(
+                status=500,
+                code="InternalError",
+                headers={},
+                message="Out of host capacity.",
+            )
+        return make_oci_response(SimpleNamespace(id="ocid1.instance.oc1..named", lifecycle_state="RUNNING"))
+
+    mock_clients.compute.launch_instance.side_effect = fake_launch
+    mock_clients.compute.get_instance.return_value = make_oci_response(
+        SimpleNamespace(id="ocid1.instance.oc1..named", lifecycle_state="RUNNING")
+    )
+    mock_clients.compute.list_vnic_attachments.return_value = make_oci_response([])
+
+    engine = RetryEngine(
+        config=base_config,
+        clients=mock_clients,
+        state_manager=state_mgr,
+        notifier=notifier,
+        inventory_fn=lambda c, cfg: empty_inventory,
+        sleep_fn=lambda s: None,
+    )
+    final_state = engine.run(dry_run=False, once=False)
+
+    assert seen_names == ["ubuntu-arm-vps-1", "ubuntu-arm-vps-2", "ubuntu-arm-vps-3"]
+    assert final_state.last_successful_configuration["display_name"] == "ubuntu-arm-vps-3"
+    sent_texts = [call.args[0] for call in notifier.send_message.call_args_list]
+    assert any("Instance Name: ubuntu-arm-vps-1" in t for t in sent_texts)
+    assert any("Instance Name: ubuntu-arm-vps-2" in t for t in sent_texts)
+    assert any("Instance Name: ubuntu-arm-vps-3" in t for t in sent_texts)
+

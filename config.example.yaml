@@ -16,6 +16,7 @@ instance:
   # Only Ubuntu ARM64 images are permitted
   operating_system: "Ubuntu"
   display_name: "ubuntu-arm-vps"
+  append_attempt_to_display_name: true
   # Run `python main.py --discover` to find an Ubuntu ARM64 image OCID
   image_ocid: ""
   # Run `python main.py --discover` to find an existing subnet OCID

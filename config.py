@@ -55,6 +55,7 @@ class InstanceSettings:
     shape: str = ALLOWED_SHAPE
     operating_system: str = "Ubuntu"
     display_name: str = "ubuntu-arm-vps"
+    append_attempt_to_display_name: bool = True
     image_ocid: str = ""
     subnet_ocid: str = ""
     ssh_public_key_file: str = ""

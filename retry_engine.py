@@ -168,6 +168,7 @@ class RetryEngine:
                     config_option=cfg_opt,
                     compartment_id=inventory.target_compartment_ocid,
                     image_label=inventory.image_name,
+                    display_name=matched.display_name or pending_name,
                 )
                 return True
             # Pending launch did not create an instance; clear stale pending marker
@@ -186,7 +187,9 @@ class RetryEngine:
         compartment_id: str,
         fault_domain: str | None = None,
         image_label: str = "",
+        display_name: str | None = None,
     ) -> None:
+        effective_name = (display_name or self.config.instance.display_name).strip()
         state.pending_launch = None
         state.successful_attempt_count += 1
         state.created_instance_ocid = instance_ocid
@@ -197,6 +200,7 @@ class RetryEngine:
             "availability_domain": availability_domain,
             "fault_domain": fault_domain,
             "image": image_label,
+            "display_name": effective_name,
         }
         state.should_stop = bool(self.config.safety.stop_after_success)
         state.script_status = "provisioning" if lifecycle_state != "RUNNING" else "succeeded"
@@ -217,7 +221,7 @@ class RetryEngine:
             region=self.clients.home_region,
             availability_domain=availability_domain,
             fault_domain=fault_domain,
-            display_name=self.config.instance.display_name,
+            display_name=effective_name,
             instance_ocid=instance_ocid,
             lifecycle_state=initial_details.lifecycle_state,
             private_ip=initial_details.private_ip,
@@ -275,7 +279,7 @@ class RetryEngine:
                 region=self.clients.home_region,
                 availability_domain=str(cfg.get("availability_domain", "")),
                 fault_domain=cfg.get("fault_domain"),
-                display_name=self.config.instance.display_name,
+                display_name=str(cfg.get("display_name") or self.config.instance.display_name),
                 instance_ocid=state.created_instance_ocid,
                 lifecycle_state=final.lifecycle_state,
                 private_ip=final.private_ip,
@@ -381,10 +385,17 @@ class RetryEngine:
                 state.current_fd_index = 0
             fault_domain = ad_fds[state.current_fd_index]
             attempt_num = state.total_attempt_count + 1
+            base_name = self.config.instance.display_name.strip()
+            attempt_display_name = (
+                f"{base_name}-{attempt_num}"
+                if self.config.instance.append_attempt_to_display_name
+                else base_name
+            )
 
             logger.info("Starting capacity attempt #%d", attempt_num)
             logger.info(
-                "Target: %s | OS: %s | Region: %s | AD: %s | FD: %s",
+                "Target: %s (%s) | OS: %s | Region: %s | AD: %s | FD: %s",
+                attempt_display_name,
                 cfg_opt.label(),
                 self.config.instance.operating_system,
                 self.clients.home_region,
@@ -395,7 +406,7 @@ class RetryEngine:
             def _record_pending(token: str) -> None:
                 state.pending_launch = {
                     "retry_token": token,
-                    "display_name": self.config.instance.display_name,
+                    "display_name": attempt_display_name,
                     "availability_domain": ad_name,
                     "fault_domain": fault_domain,
                     "ocpus": cfg_opt.ocpus,
@@ -410,6 +421,7 @@ class RetryEngine:
                 availability_domain=ad_name,
                 shape_option=cfg_opt,
                 fault_domain=fault_domain,
+                display_name_override=attempt_display_name,
                 dry_run=dry_run,
                 before_api_call=None if dry_run else _record_pending,
             )
@@ -420,9 +432,10 @@ class RetryEngine:
 
             if result.success and result.instance_ocid:
                 logger.info(
-                    "Launch request accepted! Instance OCID: %s (%s) | AD: %s | FD: %s",
+                    "Launch request accepted! Instance OCID: %s (%s) | Name: %s | AD: %s | FD: %s",
                     result.instance_ocid,
                     result.lifecycle_state,
+                    attempt_display_name,
                     ad_name,
                     result.fault_domain or fault_domain or "Auto",
                 )
@@ -435,6 +448,7 @@ class RetryEngine:
                     config_option=cfg_opt,
                     compartment_id=inventory.target_compartment_ocid,
                     image_label=image_label,
+                    display_name=attempt_display_name,
                 )
                 break
 
@@ -531,7 +545,7 @@ class RetryEngine:
                     operating_system=self.config.instance.operating_system,
                     image_label=image_label,
                     boot_volume_gb=self.config.instance.boot_volume_size_gb,
-                    display_name=self.config.instance.display_name,
+                    display_name=attempt_display_name,
                 )
 
             if once:

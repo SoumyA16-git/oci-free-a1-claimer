@@ -1,0 +1,65 @@
+oci:
+  # Standard OCI config file path (supports %USERPROFILE% and ~)
+  config_file: "%USERPROFILE%/.oci/config"
+  # Profile name inside the OCI config file
+  profile: "DEFAULT"
+  # Optional target compartment OCID for launching the VM.
+  # Leave blank to default to your tenancy root OCID from the OCI config.
+  compartment_ocid: ""
+  # Optional expected home region identifier (e.g., ap-mumbai-1).
+  # Leave blank to auto-detect from OCI tenancy details, or set to verify it matches.
+  home_region: ""
+
+instance:
+  # MUST remain VM.Standard.A1.Flex (Always Free Ampere A1)
+  shape: "VM.Standard.A1.Flex"
+  # Only Ubuntu ARM64 images are permitted
+  operating_system: "Ubuntu"
+  display_name: "OCI-Free-A1-Claimer"
+  # Run `python main.py --discover` to find an Ubuntu ARM64 image OCID
+  image_ocid: ""
+  # Run `python main.py --discover` to find an existing subnet OCID
+  subnet_ocid: ""
+  # Path to your SSH public key (.pub) file (never a private key)
+  ssh_public_key_file: ""
+  # Always Free boot volume default is 50 GB (total Always Free block storage <= 200 GB)
+  boot_volume_size_gb: 50
+  # Assign an ephemeral public IPv4 address if your subnet allows public IPs
+  assign_public_ip: false
+
+resources:
+  # Default target cap: 2 OCPU / 12 GB RAM (safety guard hard-caps at OCI Always Free 4 OCPU / 24 GB)
+  max_ocpus: 2
+  max_memory_gb: 12
+  max_block_storage_gb: 200
+  # By default, stop if any non-terminated A1 instance already exists in the tenancy
+  allow_multiple_a1_instances: false
+  # Optional explicit priority list overriding dynamic generation.
+  # Leave empty ([]) to dynamically generate OCPU-first, memory-second combinations.
+  custom_configurations: []
+
+retry:
+  interval_seconds: 120
+  respect_retry_after: true
+  exponential_backoff: true
+  max_backoff_seconds: 900
+  lifecycle_poll_interval_seconds: 30
+  rotate_fault_domains: true
+
+notifications:
+  enabled: true
+  notify_every_attempt: true
+  notify_on_start: true
+  notify_on_success: true
+  notify_on_fatal_error: true
+  timezone: "Asia/Kolkata"
+
+safety:
+  allowed_shape: "VM.Standard.A1.Flex"
+  always_free_only: true
+  never_use_micro: true
+  never_use_paid_shapes: true
+  require_home_region: true
+  stop_after_success: true
+  ubuntu_only: true
+  exclude_minimal_images: true

@@ -416,6 +416,9 @@ def update_config_yaml(
     config_path: str | Path,
     oci_updates: dict[str, Any] | None = None,
     instance_updates: dict[str, Any] | None = None,
+    resources_updates: dict[str, Any] | None = None,
+    retry_updates: dict[str, Any] | None = None,
+    notifications_updates: dict[str, Any] | None = None,
 ) -> None:
     """Updates selected fields in config.yaml while preserving existing keys."""
     path = Path(config_path)
@@ -430,6 +433,15 @@ def update_config_yaml(
     if instance_updates:
         data.setdefault("instance", {})
         data["instance"].update(instance_updates)
+    if resources_updates:
+        data.setdefault("resources", {})
+        data["resources"].update(resources_updates)
+    if retry_updates:
+        data.setdefault("retry", {})
+        data["retry"].update(retry_updates)
+    if notifications_updates:
+        data.setdefault("notifications", {})
+        data["notifications"].update(notifications_updates)
 
     with path.open("w", encoding="utf-8") as fh:
         yaml.safe_dump(data, fh, sort_keys=False, default_flow_style=False)

@@ -102,3 +102,67 @@ resources:
     assert loaded.telegram.bot_token == "tok123"
     assert loaded.telegram.chat_id == "456"
     assert validate_config(loaded, require_launch_fields=True).is_valid
+
+
+def test_cli_overrides_and_exact_size_persisted(base_config, tmp_path: Path):
+    import yaml
+    from main import apply_cli_overrides, build_parser
+    from state_manager import ClaimerState, StateManager
+
+    base_config.config_path.write_text(
+        yaml.safe_dump({"oci": {}, "instance": {}, "resources": {}, "retry": {}, "notifications": {}}),
+        encoding="utf-8",
+    )
+    state_mgr = StateManager(tmp_path / "state.json")
+    state_mgr.save(ClaimerState(current_config_index=5, current_fd_index=2))
+
+    parser = build_parser()
+    args = parser.parse_args(
+        ["--live", "--yes", "--ocpus", "1", "--memory", "6", "--exact-size", "--interval", "60", "--boot-gb", "100", "--fd-auto", "--save"]
+    )
+    changed = apply_cli_overrides(base_config, args, state_manager=state_mgr)
+    assert changed
+    assert base_config.build_priority_list() == [ShapeConfigOption(1, 6)]
+    assert base_config.retry.interval_seconds == 60
+    assert base_config.retry.rotate_fault_domains is False
+    assert base_config.instance.boot_volume_size_gb == 100
+
+    reloaded = yaml.safe_load(base_config.config_path.read_text(encoding="utf-8"))
+    assert reloaded["resources"]["custom_configurations"] == [{"ocpus": 1, "memory_in_gbs": 6}]
+    assert reloaded["retry"]["rotate_fault_domains"] is False
+    assert state_mgr.load().current_config_index == 0
+    assert state_mgr.load().current_fd_index == 0
+
+
+def test_interactive_configurator_saves_manual_settings(base_config, tmp_path: Path, monkeypatch):
+    import yaml
+    from main import run_interactive_configurator
+
+    base_config.config_path.write_text(
+        yaml.safe_dump({"oci": {}, "instance": {}, "resources": {}, "retry": {}, "notifications": {}}),
+        encoding="utf-8",
+    )
+    answers = iter([
+        "2",         # OCPU
+        "10",        # RAM
+        "1",         # Mode 1: Exact size only
+        "80",        # Boot volume GB
+        "my-vps",    # Display name
+        "n",         # Append attempt number
+        "60",        # Retry interval
+        "1",         # Fault domain mode: Auto
+        "y",         # Assign public IP
+        "n",         # Allow multiple
+        "n",         # Notify every attempt
+    ])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    updated = run_interactive_configurator(base_config)
+    assert updated.build_priority_list() == [ShapeConfigOption(2, 10)]
+    assert updated.instance.boot_volume_size_gb == 80
+    assert updated.instance.display_name == "my-vps"
+    assert updated.instance.append_attempt_to_display_name is False
+    assert updated.retry.interval_seconds == 60
+    assert updated.retry.rotate_fault_domains is False
+    assert updated.instance.assign_public_ip is True
+    assert updated.notifications.notify_every_attempt is False

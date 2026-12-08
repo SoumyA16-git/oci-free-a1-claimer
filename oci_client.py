@@ -36,6 +36,7 @@ class OciClientBundle:
     blockstorage: Any
     tenancy_ocid: str
     configured_region: str
+    limits: Any = None
     home_region: str = ""
     home_region_key: str = ""
     tenancy_name: str = ""
@@ -106,6 +107,7 @@ def create_oci_clients(app_config: AppConfig) -> OciClientBundle:
         compute = oci.core.ComputeClient(oci_cfg)
         virtual_network = oci.core.VirtualNetworkClient(oci_cfg)
         blockstorage = oci.core.BlockstorageClient(oci_cfg)
+        limits = oci.limits.LimitsClient(oci_cfg)
     except Exception as exc:
         raise OciAuthenticationError(f"Failed to initialize OCI SDK clients: {exc}") from exc
 
@@ -115,6 +117,7 @@ def create_oci_clients(app_config: AppConfig) -> OciClientBundle:
         compute=compute,
         virtual_network=virtual_network,
         blockstorage=blockstorage,
+        limits=limits,
         tenancy_ocid=tenancy_ocid,
         configured_region=configured_region,
     )

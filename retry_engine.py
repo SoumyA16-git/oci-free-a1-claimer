@@ -351,6 +351,7 @@ class RetryEngine:
         self.state_manager.save(state)
 
         image_label = inventory.image_name or self.config.instance.image_ocid
+        limits_line = inventory.account_limits.format_line() if inventory.account_limits else ""
         self.notifier.notify_started(
             region=self.clients.home_region,
             max_ocpus=self.config.resources.max_ocpus,
@@ -363,6 +364,7 @@ class RetryEngine:
             image_label=image_label,
             boot_volume_gb=self.config.instance.boot_volume_size_gb,
             display_name=self.config.instance.display_name,
+            account_limits_line=limits_line,
         )
 
         consecutive_transient = 0

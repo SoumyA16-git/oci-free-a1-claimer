@@ -154,3 +154,37 @@ def test_blocks_minimal_ubuntu_image_in_guard(base_config, empty_inventory):
     )
     assert not res.allowed
     assert "Minimal" in res.reason
+
+
+def test_fetch_account_limits_parses_ocpu_ram_and_storage(mock_clients):
+    from types import SimpleNamespace
+    from resource_discovery import fetch_account_limits
+    from tests.conftest import make_oci_response
+
+    def fake_avail(service_name, limit_name, compartment_id, **kwargs):
+        mapping = {
+            ("compute", "standard-a1-core-count"): SimpleNamespace(
+                effective_quota_value=2, used=0, available=2, fractional_usage=0.0, fractional_availability=2.0
+            ),
+            ("compute", "standard-a1-memory-count"): SimpleNamespace(
+                effective_quota_value=12, used=0, available=12, fractional_usage=0.0, fractional_availability=12.0
+            ),
+            ("block-storage", "total-storage-gb"): SimpleNamespace(
+                effective_quota_value=200, used=50, available=150, fractional_usage=None, fractional_availability=None
+            ),
+        }
+        return make_oci_response(mapping[(service_name, limit_name)])
+
+    mock_clients.limits.get_resource_availability.side_effect = fake_avail
+    summary = fetch_account_limits(mock_clients, ["TEST:AP-MUMBAI-1-AD-1"])
+    assert summary.a1_ocpu_limit == 2.0
+    assert summary.a1_ocpu_available == 2.0
+    assert summary.a1_memory_limit_gb == 12.0
+    assert summary.a1_memory_available_gb == 12.0
+    assert summary.block_storage_limit_gb == 200.0
+    assert summary.block_storage_used_gb == 50.0
+    assert summary.block_storage_available_gb == 150.0
+    formatted = summary.format_line()
+    assert "A1 OCPU: limit=2" in formatted
+    assert "A1 RAM: limit=12 GB" in formatted
+    assert "Block Storage: limit=200 GB" in formatted

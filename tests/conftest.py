@@ -116,6 +116,7 @@ def mock_clients() -> OciClientBundle:
     compute = MagicMock(spec=oci.core.ComputeClient)
     virtual_network = MagicMock(spec=oci.core.VirtualNetworkClient)
     blockstorage = MagicMock(spec=oci.core.BlockstorageClient)
+    limits = MagicMock(spec=oci.limits.LimitsClient)
 
     for method_name in ("list_availability_domains", "list_compartments", "list_fault_domains"):
         getattr(identity, method_name).__name__ = method_name
@@ -125,6 +126,7 @@ def mock_clients() -> OciClientBundle:
         getattr(virtual_network, method_name).__name__ = method_name
     for method_name in ("list_boot_volumes", "list_volumes"):
         getattr(blockstorage, method_name).__name__ = method_name
+    limits.list_limit_values.__name__ = "list_limit_values"
 
     return OciClientBundle(
         oci_config={"tenancy": "ocid1.tenancy.oc1..testtenancy", "region": "ap-mumbai-1"},
@@ -132,6 +134,7 @@ def mock_clients() -> OciClientBundle:
         compute=compute,
         virtual_network=virtual_network,
         blockstorage=blockstorage,
+        limits=limits,
         tenancy_ocid="ocid1.tenancy.oc1..testtenancy",
         configured_region="ap-mumbai-1",
         home_region="ap-mumbai-1",

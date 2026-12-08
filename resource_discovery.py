@@ -32,6 +32,39 @@ class A1InstanceSummary:
 
 
 @dataclass
+class AccountLimitSummary:
+    a1_ocpu_limit: float | None = None
+    a1_ocpu_used: float | None = None
+    a1_ocpu_available: float | None = None
+    a1_memory_limit_gb: float | None = None
+    a1_memory_used_gb: float | None = None
+    a1_memory_available_gb: float | None = None
+    block_storage_limit_gb: float | None = None
+    block_storage_used_gb: float | None = None
+    block_storage_available_gb: float | None = None
+    note: str = ""
+
+    def format_line(self) -> str:
+        parts: list[str] = []
+        if self.a1_ocpu_limit is not None:
+            ocpu_str = f"A1 OCPU: limit={self.a1_ocpu_limit:g}"
+            if self.a1_ocpu_used is not None and self.a1_ocpu_available is not None:
+                ocpu_str += f" (used={self.a1_ocpu_used:g}, avail={self.a1_ocpu_available:g})"
+            parts.append(ocpu_str)
+        if self.a1_memory_limit_gb is not None:
+            mem_str = f"A1 RAM: limit={self.a1_memory_limit_gb:g} GB"
+            if self.a1_memory_used_gb is not None and self.a1_memory_available_gb is not None:
+                mem_str += f" (used={self.a1_memory_used_gb:g} GB, avail={self.a1_memory_available_gb:g} GB)"
+            parts.append(mem_str)
+        if self.block_storage_limit_gb is not None:
+            stg_str = f"Block Storage: limit={self.block_storage_limit_gb:g} GB"
+            if self.block_storage_used_gb is not None and self.block_storage_available_gb is not None:
+                stg_str += f" (used={self.block_storage_used_gb:g} GB, avail={self.block_storage_available_gb:g} GB)"
+            parts.append(stg_str)
+        return " | ".join(parts) if parts else (self.note or "OCI Limits unavailable")
+
+
+@dataclass
 class TenancyInventory:
     tenancy_ocid: str
     tenancy_name: str
@@ -47,6 +80,7 @@ class TenancyInventory:
     image_name: str = ""
     image_os: str = ""
     image_os_version: str = ""
+    account_limits: AccountLimitSummary | None = None
     storage_scan_warnings: list[str] = field(default_factory=list)
 
     @property
@@ -140,6 +174,97 @@ def inspect_configured_image(clients: OciClientBundle, image_ocid: str) -> tuple
         return "", "", ""
 
 
+def _as_float(val: Any) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
+    return None
+
+
+def fetch_account_limits(
+    clients: OciClientBundle,
+    availability_domains: list[str],
+) -> AccountLimitSummary:
+    """Fetches actual OCI service limits & availability for Ampere A1 and block storage."""
+    summary = AccountLimitSummary()
+    if getattr(clients, "limits", None) is None:
+        summary.note = "Limits client not initialized"
+        return summary
+
+    first_ad = availability_domains[0] if availability_domains else None
+
+    def _query_avail(service: str, limit_name: str, ad: str | None) -> tuple[float | None, float | None, float | None]:
+        try:
+            kwargs: dict[str, Any] = {}
+            if ad:
+                kwargs["availability_domain"] = ad
+            data = clients.limits.get_resource_availability(
+                service,
+                limit_name,
+                clients.tenancy_ocid,
+                **kwargs,
+            ).data
+            quota_val = _as_float(getattr(data, "effective_quota_value", None))
+            used_val = _as_float(getattr(data, "fractional_usage", None))
+            if used_val is None:
+                used_val = _as_float(getattr(data, "used", None))
+            avail_val = _as_float(getattr(data, "fractional_availability", None))
+            if avail_val is None:
+                avail_val = _as_float(getattr(data, "available", None))
+            return quota_val, used_val, avail_val
+        except Exception:
+            return None, None, None
+
+    def _query_limit_value(service: str, limit_name: str, ad: str | None) -> float | None:
+        try:
+            kwargs: dict[str, Any] = {"name": limit_name}
+            if ad:
+                kwargs["availability_domain"] = ad
+            vals = paginate(clients.limits.list_limit_values, clients.tenancy_ocid, service, **kwargs)
+            for item in vals:
+                v = _as_float(getattr(item, "value", None))
+                if v is not None:
+                    return v
+        except Exception:
+            pass
+        return None
+
+    # A1 OCPU & RAM (AD-scoped)
+    ocpu_q, ocpu_u, ocpu_a = _query_avail("compute", "standard-a1-core-count", first_ad)
+    if ocpu_q is None:
+        ocpu_q = _query_limit_value("compute", "standard-a1-core-count", first_ad)
+    summary.a1_ocpu_limit = ocpu_q
+    summary.a1_ocpu_used = ocpu_u
+    summary.a1_ocpu_available = ocpu_a
+
+    mem_q, mem_u, mem_a = _query_avail("compute", "standard-a1-memory-count", first_ad)
+    if mem_q is None:
+        mem_q = _query_limit_value("compute", "standard-a1-memory-count", first_ad)
+    summary.a1_memory_limit_gb = mem_q
+    summary.a1_memory_used_gb = mem_u
+    summary.a1_memory_available_gb = mem_a
+
+    # Block storage (AD-scoped or region-scoped depending on realm)
+    stg_q, stg_u, stg_a = _query_avail("block-storage", "total-storage-gb", first_ad)
+    if stg_q is None:
+        stg_q, stg_u, stg_a = _query_avail("block-storage", "total-storage-gb", None)
+    if stg_q is None:
+        stg_q = _query_limit_value("block-storage", "total-storage-gb", first_ad) or _query_limit_value(
+            "block-storage", "total-storage-gb", None
+        )
+    summary.block_storage_limit_gb = stg_q
+    summary.block_storage_used_gb = stg_u
+    summary.block_storage_available_gb = stg_a
+
+    if (
+        summary.a1_ocpu_limit is None
+        and summary.a1_memory_limit_gb is None
+        and summary.block_storage_limit_gb is None
+    ):
+        summary.note = "Could not retrieve OCI service limits (check IAM limits read permission)"
+
+    return summary
+
+
 def discover_inventory(clients: OciClientBundle, config: AppConfig) -> TenancyInventory:
     """Retrieves ADs, fault domains, existing A1 instances, and block/boot volume usage."""
     target_compartment = resolve_target_compartment(config, clients)
@@ -152,6 +277,8 @@ def discover_inventory(clients: OciClientBundle, config: AppConfig) -> TenancyIn
     logger.info("Fault domains detected: %d across %d AD(s)", total_fds, len(availability_domains))
 
     image_os, image_os_ver, image_name = inspect_configured_image(clients, config.instance.image_ocid)
+    account_limits = fetch_account_limits(clients, availability_domains)
+    logger.info("OCI Account Limits -> %s", account_limits.format_line())
 
     accessible_compartments = list_accessible_compartments(clients, target_compartment)
     a1_instances: list[A1InstanceSummary] = []
@@ -256,6 +383,7 @@ def discover_inventory(clients: OciClientBundle, config: AppConfig) -> TenancyIn
         image_name=image_name,
         image_os=image_os,
         image_os_version=image_os_ver,
+        account_limits=account_limits,
         storage_scan_warnings=warnings,
     )
 
@@ -354,6 +482,8 @@ def run_discovery_wizard(
         f"({inventory.non_terminated_a1_count} instance(s))"
     )
     print(f"Block Storage    : {inventory.total_block_storage_gb:g} GB / {config.resources.max_block_storage_gb} GB")
+    if inventory.account_limits is not None:
+        print(f"OCI Account Limit: {inventory.account_limits.format_line()}")
 
     if inventory.a1_instances:
         print("\nExisting A1 Instances:")

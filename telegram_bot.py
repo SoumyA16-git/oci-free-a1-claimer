@@ -168,6 +168,7 @@ class TelegramNotifier:
         image_label: str = "",
         boot_volume_gb: int = 50,
         display_name: str = "ubuntu-arm-vps",
+        account_limits_line: str = "",
     ) -> bool:
         if not self.is_ready or not self.settings.notify_on_start:
             return False
@@ -179,6 +180,7 @@ class TelegramNotifier:
                 fd_lines.append(f"  - {ad}: {', '.join(fds) if fds else 'Auto'}")
         fd_section = "\nFault Domains:\n" + "\n".join(fd_lines) if fd_lines else ""
         os_line = f"{operating_system} ({image_label})" if image_label else operating_system
+        limits_line = f"\nAccount Limits: {account_limits_line}" if account_limits_line else ""
 
         msg = (
             f"{prefix}OCI A1 FREE CLAIMER STARTED\n\n"
@@ -190,7 +192,8 @@ class TelegramNotifier:
             f"OS / Image: {os_line}\n"
             f"Maximum OCPU: {max_ocpus}\n"
             f"Maximum RAM: {max_memory_gb} GB\n"
-            f"Boot Volume: {boot_volume_gb} GB\n"
+            f"Boot Volume: {boot_volume_gb} GB"
+            f"{limits_line}\n"
             f"Retry interval: {interval_seconds} seconds\n"
             f"Time: {format_timestamp(self.settings.timezone)}\n\n"
             "Monitoring Oracle Cloud capacity..."

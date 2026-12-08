@@ -37,6 +37,7 @@ def test_telegram_failed_attempt_notification_format():
         operating_system="Ubuntu",
         image_label="Canonical-Ubuntu-24.04-aarch64",
     )
+    notifier.flush()
     assert ok
     sent_payload = fake_session.post.call_args.kwargs["json"]
     assert sent_payload["disable_notification"] is True

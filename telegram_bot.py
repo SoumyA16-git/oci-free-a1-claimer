@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import re
+import threading
 import time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -57,6 +58,8 @@ class TelegramNotifier:
         self.session = session or requests
         self.timeout_seconds = timeout_seconds
         self.max_delivery_retries = max_delivery_retries
+        self._pending_threads: list[threading.Thread] = []
+        self._thread_lock = threading.Lock()
         if self.credentials.bot_token:
             register_secret(self.credentials.bot_token)
 
@@ -106,6 +109,40 @@ class TelegramNotifier:
         safe_err = _sanitize_error(last_err, self.credentials.bot_token)
         logger.warning("Failed to deliver Telegram notification: %s", safe_err)
         return False, safe_err
+
+    def send_message_async(
+        self,
+        text: str,
+        force: bool = False,
+        disable_notification: bool = False,
+    ) -> bool:
+        """Queues a Telegram message in a background thread so the retry loop never stalls."""
+        if not force and not self.settings.enabled:
+            return False
+        if not self.credentials.is_configured:
+            return False
+
+        def _worker() -> None:
+            self.send_message(text, force=force, disable_notification=disable_notification)
+
+        thread = threading.Thread(target=_worker, daemon=True)
+        with self._thread_lock:
+            self._pending_threads = [t for t in self._pending_threads if t.is_alive()]
+            self._pending_threads.append(thread)
+        thread.start()
+        return True
+
+    def flush(self, timeout: float = 5.0) -> None:
+        """Waits briefly for background Telegram notification threads to finish."""
+        with self._thread_lock:
+            threads = list(self._pending_threads)
+        deadline = time.monotonic() + timeout
+        for t in threads:
+            remaining = max(0.0, deadline - time.monotonic())
+            if t.is_alive():
+                t.join(timeout=remaining)
+        with self._thread_lock:
+            self._pending_threads = [t for t in self._pending_threads if t.is_alive()]
 
     def send_test_message(self, region: str = "") -> tuple[bool, str]:
         """Tests Telegram connectivity explicitly (used by --test-telegram)."""
@@ -206,8 +243,7 @@ class TelegramNotifier:
             f"Next retry: {next_retry_seconds} seconds\n\n"
             f"Time: {format_timestamp(self.settings.timezone)}"
         )
-        ok, _ = self.send_message(msg, disable_notification=self.settings.silent_on_failure)
-        return ok
+        return self.send_message_async(msg, disable_notification=self.settings.silent_on_failure)
 
     def notify_success(
         self,

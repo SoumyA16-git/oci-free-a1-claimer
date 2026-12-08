@@ -560,4 +560,5 @@ class RetryEngine:
             state.script_status = "stopped"
             self.state_manager.save(state)
 
+        self.notifier.flush()
         return state

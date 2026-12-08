@@ -53,6 +53,7 @@ notifications:
   notify_on_start: true
   notify_on_success: true
   notify_on_fatal_error: true
+  silent_on_failure: true
   timezone: "Asia/Kolkata"
 
 safety:

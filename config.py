@@ -94,6 +94,7 @@ class NotificationsSettings:
     notify_on_start: bool = True
     notify_on_success: bool = True
     notify_on_fatal_error: bool = True
+    silent_on_failure: bool = True
     timezone: str = "Asia/Kolkata"
 
 

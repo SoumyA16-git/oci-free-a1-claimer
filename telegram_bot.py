@@ -64,7 +64,12 @@ class TelegramNotifier:
     def is_ready(self) -> bool:
         return self.settings.enabled and self.credentials.is_configured
 
-    def send_message(self, text: str, force: bool = False) -> tuple[bool, str]:
+    def send_message(
+        self,
+        text: str,
+        force: bool = False,
+        disable_notification: bool = False,
+    ) -> tuple[bool, str]:
         """Sends a message safely. Returns (success, detail_message)."""
         if not force and not self.settings.enabled:
             return False, "Notifications disabled in config.yaml"
@@ -77,6 +82,7 @@ class TelegramNotifier:
             "chat_id": self.credentials.chat_id,
             "text": text,
             "disable_web_page_preview": True,
+            "disable_notification": bool(disable_notification),
         }
 
         last_err = ""
@@ -200,7 +206,7 @@ class TelegramNotifier:
             f"Next retry: {next_retry_seconds} seconds\n\n"
             f"Time: {format_timestamp(self.settings.timezone)}"
         )
-        ok, _ = self.send_message(msg)
+        ok, _ = self.send_message(msg, disable_notification=self.settings.silent_on_failure)
         return ok
 
     def notify_success(
@@ -281,7 +287,7 @@ class TelegramNotifier:
             f"Action: {status_text}\n"
             f"Time: {format_timestamp(self.settings.timezone)}"
         )
-        ok, _ = self.send_message(msg)
+        ok, _ = self.send_message(msg, disable_notification=False)
         return ok
 
     def notify_existing_instance(
@@ -303,5 +309,5 @@ class TelegramNotifier:
             "Automatic creation was skipped because allow_multiple_a1_instances is false.\n"
             f"Time: {format_timestamp(self.settings.timezone)}"
         )
-        ok, _ = self.send_message(msg)
+        ok, _ = self.send_message(msg, disable_notification=False)
         return ok

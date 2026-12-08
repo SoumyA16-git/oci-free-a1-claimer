@@ -39,6 +39,7 @@ def test_telegram_failed_attempt_notification_format():
     )
     assert ok
     sent_payload = fake_session.post.call_args.kwargs["json"]
+    assert sent_payload["disable_notification"] is True
     text = sent_payload["text"]
     assert "Attempt: #15" in text
     assert "OCPU: 2" in text
@@ -80,7 +81,9 @@ def test_telegram_success_notification_format():
         image_label="Canonical-Ubuntu-24.04-aarch64",
     )
     assert ok
-    text = fake_session.post.call_args.kwargs["json"]["text"]
+    sent_payload = fake_session.post.call_args.kwargs["json"]
+    assert sent_payload["disable_notification"] is False
+    text = sent_payload["text"]
     assert "ORACLE FREE VM CREATED SUCCESSFULLY!" in text
     assert "Region: ap-mumbai-1" in text
     assert "Availability Domain: TEST:AP-MUMBAI-1-AD-1" in text
